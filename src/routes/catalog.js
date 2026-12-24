@@ -5,6 +5,7 @@ import { superAdminGuard } from '../middleware/adminAuth.js';
 import { isUuid } from '../lib/validation.js';
 import { cloudinaryConfigState, createCloudinarySignature } from '../lib/cloudinary.js';
 import { invalidateStorefrontCache } from '../lib/storefrontCache.js';
+import { storeProductImage } from '../lib/productImages.js';
 
 const catalog = new Hono();
 const productImageContentTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -40,6 +41,27 @@ catalog.post('/upload-signature', ...superAdminGuard, async (c) => {
     publicId,
     resourceType: 'image',
   }));
+});
+
+// Temporary fallback while the store's Cloudinary keys are missing: the image
+// is stored in KV and served back from /api/public/product-images.
+catalog.post('/upload-image', ...superAdminGuard, async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const dataUrl = typeof body?.dataUrl === 'string' ? body.dataUrl : '';
+  const name = typeof body?.name === 'string' ? body.name : 'product';
+
+  let stored;
+  try {
+    stored = await storeProductImage(c.env, dataUrl, name, new URL(c.req.url).origin);
+  } catch (error) {
+    if (String(error?.message || '').includes('NOT_CONFIGURED')) {
+      return errorResponse('Product image storage is not configured.', 503);
+    }
+    return errorResponse('Product image upload failed.', 500);
+  }
+  if (!stored) return errorResponse('Product image must be a JPEG, PNG or WebP image up to 5 MB.', 400);
+
+  return jsonResponse(ok({ url: stored.url, publicId: stored.id, mediaType: 'image' }), 201);
 });
 
 const MAX_TEXT = { name: 200, description: 4000, brand: 80, sellerName: 120, badge: 40, imageUrl: 2048 };

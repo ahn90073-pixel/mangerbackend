@@ -10,6 +10,7 @@ import dashboardRoutes from './routes/dashboard.js';
 import auditLogRoutes from './routes/auditLogs.js';
 import notificationRoutes from './routes/notifications.js';
 import { getNotificationImage } from './lib/notificationImages.js';
+import { getProductImage } from './lib/productImages.js';
 import promotionRoutes from './routes/promotions.js';
 import storefrontRoutes from './routes/storefront.js';
 import catalogRoutes from './routes/catalog.js';
@@ -28,6 +29,10 @@ app.use('*', cors({
 app.get('/health', (c) => c.json({ success: true, service: 'mange-admin-backend', status: 'healthy' }));
 app.get('/api/public/notification-images/:id/:token', async (c) => {
   const response = await getNotificationImage(c.env, c.req.param('id'), c.req.param('token'));
+  return response || c.body(null, 404, { 'Cache-Control': 'no-store' });
+});
+app.get('/api/public/product-images/:id/:token', async (c) => {
+  const response = await getProductImage(c.env, c.req.param('id'), c.req.param('token'));
   return response || c.body(null, 404, { 'Cache-Control': 'no-store' });
 });
 app.get('/api/admin', ...superAdminGuard, (c) => c.json({
