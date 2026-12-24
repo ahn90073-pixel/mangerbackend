@@ -7,12 +7,7 @@ import { superAdminGuard } from './middleware/adminAuth.js';
 import authRoutes from './routes/auth.js';
 import employeeRoutes from './routes/employees.js';
 import dashboardRoutes from './routes/dashboard.js';
-import vendorRoutes from './routes/vendors.js';
-import productRoutes from './routes/products.js';
-import settlementRoutes from './routes/settlements.js';
-import orderRoutes from './routes/orders.js';
 import auditLogRoutes from './routes/auditLogs.js';
-import storeRequestRoutes from './routes/storeRequests.js';
 import notificationRoutes from './routes/notifications.js';
 import { getNotificationImage } from './lib/notificationImages.js';
 import promotionRoutes from './routes/promotions.js';
@@ -42,8 +37,6 @@ app.get('/api/admin', ...superAdminGuard, (c) => c.json({
     '/api/admin/auth/me',
     '/api/admin/employees',
     '/api/admin/dashboard',
-    '/api/admin/vendors',
-    '/api/admin/orders',
     '/api/admin/notifications',
     '/api/admin/promotions',
   ],
@@ -51,12 +44,7 @@ app.get('/api/admin', ...superAdminGuard, (c) => c.json({
 app.route('/api/admin/auth', authRoutes);
 app.route('/api/admin/employees', employeeRoutes);
 app.route('/api/admin/dashboard', dashboardRoutes);
-app.route('/api/admin/vendors', vendorRoutes);
-app.route('/api/admin/products', productRoutes);
-app.route('/api/admin/settlements', settlementRoutes);
-app.route('/api/admin/orders', orderRoutes);
 app.route('/api/admin/audit-logs', auditLogRoutes);
-app.route('/api/admin/store-requests', storeRequestRoutes);
 app.route('/api/admin/notifications', notificationRoutes);
 app.route('/api/admin/promotions', promotionRoutes);
 

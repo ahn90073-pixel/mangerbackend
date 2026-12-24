@@ -17,15 +17,9 @@ test('sensitive admin endpoints reject anonymous requests', async () => {
   const paths = [
     '/api/admin',
     '/api/admin/dashboard',
-    '/api/admin/vendors',
-    '/api/admin/orders',
-    '/api/admin/products',
-    '/api/admin/settlements',
     '/api/admin/audit-logs',
     '/api/admin/employees',
-    '/api/admin/store-requests',
     '/api/admin/promotions',
-    '/api/admin/store-requests/11111111-1111-4111-8111-111111111111/documents/nationalId',
     '/api/admin/auth/me',
   ];
   for (const path of paths) {
