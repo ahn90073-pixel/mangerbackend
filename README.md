@@ -86,3 +86,10 @@ npm run build
 ```
 
 `build` يستخدم `wrangler deploy --dry-run` ولا ينشر. Workflow النشر في GitHub يدوي فقط. إذا فُعّل خيار تطبيق الترحيلات فإنه يطبق `0001_admin_platform.sql` ثم `0002_admin_auth_governorates.sql` قبل النشر؛ راجع نسخة قاعدة البيانات وخطة الترحيل قبل تشغيله على الإنتاج.
+
+## وسائط العروض والإشعارات وفصل جلسة الإدارة
+
+- رفع صور/فيديوهات العروض وصور الإشعارات يتم مباشرة إلى Cloudinary بتوقيع قصير المدى يصدره هذا الـWorker من مسارات `POST /api/admin/promotions/upload-signature` و`POST /api/admin/promotions/delete-media` و`POST /api/admin/notifications/upload-signature`، وكلها محمية بجلسة أدمن عام (`superAdminGuard`).
+- لذلك يحتاج هذا الـWorker إلى أسرار `CLOUDINARY_CLOUD_NAME` و`CLOUDINARY_API_KEY` و`CLOUDINARY_API_SECRET`، ويجب ضبطها في GitHub Actions Secrets حتى يرفعها workflow النشر.
+- سابقًا كانت هذه المسارات موجودة في `tagerbackend` وكانت تتحقق من جلسة الإدارة بنداء إلى `/api/admin/auth/me`؛ أُزيلت من هناك، فلم يبقَ في باكند التاجر أي مسار إداري ولا أي ثقة في جلسة الإدارة.
+- جلسة الإدارة هنا موقعة بـ`ADMIN_JWT_SECRET` وحامل `iss = mangerbackend-admin` فقط. لا يقبل `tagerbackend` هذه الجلسة، ولا يقبل هذا الـWorker توكن التاجر.

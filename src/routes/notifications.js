@@ -6,8 +6,10 @@ import { isUuid, pagination, readJson } from '../lib/validation.js';
 import { isFcmConfigured, sendFcmNotification } from '../lib/fcm.js';
 import { normalizeGovernorate } from '../lib/governorates.js';
 import { writeAudit } from '../lib/audit.js';
+import { cloudinaryConfigState, createCloudinarySignature } from '../lib/cloudinary.js';
 
 const notifications = new Hono();
+const notificationImageContentTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const audiences = new Set(['merchant', 'customer']);
 const MAX_TOKENS_PER_SEND = 500;
 
@@ -42,6 +44,38 @@ function safeAudit(db, c, action, details) {
   return writeAudit(db, c, c.get('adminUser')?.id ?? null, action, 'notification', action, details)
     .catch(() => undefined);
 }
+
+// Notification images are uploaded to Cloudinary with a signature minted here,
+// in the admin backend.
+notifications.post('/upload-signature', ...superAdminGuard, async (c) => {
+  if (cloudinaryConfigState(c.env) !== 'ready') {
+    return errorResponse('Cloudinary storage is not configured.', 503);
+  }
+  const body = await c.req.json().catch(() => null);
+  const contentType = typeof body?.contentType === 'string' ? body.contentType.trim().toLowerCase() : '';
+  if (!notificationImageContentTypes.has(contentType)) return errorResponse('Unsupported notification image type.', 400);
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const publicId = crypto.randomUUID();
+  const assetFolder = 'tager/notifications';
+  const params = { asset_folder: assetFolder, public_id: publicId, timestamp };
+  let signature;
+  try {
+    signature = await createCloudinarySignature(params, c.env.CLOUDINARY_API_SECRET);
+  } catch {
+    return errorResponse('Cloudinary signing is temporarily unavailable.', 503);
+  }
+
+  return jsonResponse(ok({
+    cloudName: c.env.CLOUDINARY_CLOUD_NAME.trim(),
+    apiKey: c.env.CLOUDINARY_API_KEY.trim(),
+    timestamp,
+    signature,
+    assetFolder,
+    publicId,
+    resourceType: 'image',
+  }));
+});
 
 notifications.get('/status', ...superAdminGuard, async (c) => {
   const db = createDb(c.env);

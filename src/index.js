@@ -7,15 +7,13 @@ import { superAdminGuard } from './middleware/adminAuth.js';
 import authRoutes from './routes/auth.js';
 import employeeRoutes from './routes/employees.js';
 import dashboardRoutes from './routes/dashboard.js';
-import vendorRoutes from './routes/vendors.js';
-import productRoutes from './routes/products.js';
-import settlementRoutes from './routes/settlements.js';
-import orderRoutes from './routes/orders.js';
 import auditLogRoutes from './routes/auditLogs.js';
-import storeRequestRoutes from './routes/storeRequests.js';
 import notificationRoutes from './routes/notifications.js';
 import { getNotificationImage } from './lib/notificationImages.js';
+import { getProductImage } from './lib/productImages.js';
 import promotionRoutes from './routes/promotions.js';
+import storefrontRoutes from './routes/storefront.js';
+import catalogRoutes from './routes/catalog.js';
 
 const app = new Hono();
 
@@ -33,6 +31,10 @@ app.get('/api/public/notification-images/:id/:token', async (c) => {
   const response = await getNotificationImage(c.env, c.req.param('id'), c.req.param('token'));
   return response || c.body(null, 404, { 'Cache-Control': 'no-store' });
 });
+app.get('/api/public/product-images/:id/:token', async (c) => {
+  const response = await getProductImage(c.env, c.req.param('id'), c.req.param('token'));
+  return response || c.body(null, 404, { 'Cache-Control': 'no-store' });
+});
 app.get('/api/admin', ...superAdminGuard, (c) => c.json({
   success: true,
   service: 'mange-admin-backend',
@@ -42,8 +44,6 @@ app.get('/api/admin', ...superAdminGuard, (c) => c.json({
     '/api/admin/auth/me',
     '/api/admin/employees',
     '/api/admin/dashboard',
-    '/api/admin/vendors',
-    '/api/admin/orders',
     '/api/admin/notifications',
     '/api/admin/promotions',
   ],
@@ -51,14 +51,12 @@ app.get('/api/admin', ...superAdminGuard, (c) => c.json({
 app.route('/api/admin/auth', authRoutes);
 app.route('/api/admin/employees', employeeRoutes);
 app.route('/api/admin/dashboard', dashboardRoutes);
-app.route('/api/admin/vendors', vendorRoutes);
-app.route('/api/admin/products', productRoutes);
-app.route('/api/admin/settlements', settlementRoutes);
-app.route('/api/admin/orders', orderRoutes);
 app.route('/api/admin/audit-logs', auditLogRoutes);
-app.route('/api/admin/store-requests', storeRequestRoutes);
 app.route('/api/admin/notifications', notificationRoutes);
 app.route('/api/admin/promotions', promotionRoutes);
+// Public storefront: read-only catalogue plus a narrow public checkout.
+app.route('/api/storefront', storefrontRoutes);
+app.route('/api/admin/catalog', catalogRoutes);
 
 app.notFound((c) => errorResponse('Route not found.', 404));
 app.onError((error, c) => {
