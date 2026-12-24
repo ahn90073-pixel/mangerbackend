@@ -54,10 +54,17 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          for name in DATABASE_URL ADMIN_JWT_SECRET FCM_SERVICE_ACCOUNT_JSON FCM_PUBLIC_SERVICE_ACCOUNT_JSON CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+          for name in DATABASE_URL ADMIN_JWT_SECRET FCM_SERVICE_ACCOUNT_JSON FCM_PUBLIC_SERVICE_ACCOUNT_JSON CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Missing GitHub Actions secret: $name"
               exit 1
+            fi
+          done
+          # Cloudinary is optional for now: without its keys the admin panel
+          # stores product images in KV through /api/admin/catalog/upload-image.
+          for name in CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::warning::Optional GitHub Actions secret not set yet: $name (product images use KV storage)"
             fi
           done
 
@@ -158,8 +165,11 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os
+          names = ('DATABASE_URL', 'ADMIN_JWT_SECRET', 'FCM_SERVICE_ACCOUNT_JSON', 'FCM_PUBLIC_SERVICE_ACCOUNT_JSON', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET')
+          # Skip empty values so a missing Cloudinary key never wipes or blanks a Worker secret.
+          payload = {name: os.environ[name] for name in names if (os.environ.get(name) or '').strip()}
           with open('/tmp/mangerbackend-runtime-secrets.json', 'w', encoding='utf-8') as handle:
-              json.dump({name: os.environ[name] for name in ('DATABASE_URL', 'ADMIN_JWT_SECRET', 'FCM_SERVICE_ACCOUNT_JSON', 'FCM_PUBLIC_SERVICE_ACCOUNT_JSON', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET')}, handle)
+              json.dump(payload, handle)
           PY
           npx --no-install wrangler versions secret bulk /tmp/mangerbackend-runtime-secrets.json --config .wrangler.deploy.toml
           rm -f /tmp/mangerbackend-runtime-secrets.json
