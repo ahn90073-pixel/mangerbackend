@@ -81,6 +81,9 @@ jobs:
           psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f migrations/0001_admin_platform.sql
           psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f migrations/0002_admin_auth_governorates.sql
           psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f migrations/0003_firebase_google_admin_auth.sql
+          # Take a Neon branch or dump before running the next two.
+          psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f migrations/0004_storefront_public.sql
+          psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f migrations/0005_storefront_backfill.sql
 
       - name: Ensure notification image KV namespace and deployment config
         env:
