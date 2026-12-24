@@ -12,6 +12,7 @@ import notificationRoutes from './routes/notifications.js';
 import { getNotificationImage } from './lib/notificationImages.js';
 import promotionRoutes from './routes/promotions.js';
 import storefrontRoutes from './routes/storefront.js';
+import catalogRoutes from './routes/catalog.js';
 
 const app = new Hono();
 
@@ -50,6 +51,7 @@ app.route('/api/admin/notifications', notificationRoutes);
 app.route('/api/admin/promotions', promotionRoutes);
 // Public storefront: read-only catalogue plus a narrow public checkout.
 app.route('/api/storefront', storefrontRoutes);
+app.route('/api/admin/catalog', catalogRoutes);
 
 app.notFound((c) => errorResponse('Route not found.', 404));
 app.onError((error, c) => {
