@@ -9,7 +9,9 @@ DEFAULT_CURRENCY = "EGP"
 FIREBASE_WEB_API_KEY = "AIzaSyDnHE-oYAdjNkUckPUX2CSPtA4ZUiDCDLw"
 
 [secrets]
-required = ["DATABASE_URL", "ADMIN_JWT_SECRET", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"]
+# Cloudinary is optional: without its keys the admin panel stores product
+# images in KV through /api/admin/catalog/upload-image.
+required = ["DATABASE_URL", "ADMIN_JWT_SECRET"]
 
 # Branch previews receive no production database credentials or signing secret.
 [previews.vars]
