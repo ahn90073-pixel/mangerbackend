@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import app from '../src/index.js';
 import { mapPromotion, validatePromotion } from '../src/routes/promotions.js';
+import { createCloudinarySignature } from '../src/lib/cloudinary.js';
+import { createHash } from 'node:crypto';
 
 const mediaKey = '11111111-1111-4111-8111-111111111111';
 const validPromotion = {
@@ -72,4 +74,29 @@ test('all promotion CRUD endpoints require a super-admin session', async () => {
     });
     assert.equal(response.status, 401, `${method} ${path}`);
   }
+});
+
+test('admin media signing endpoints require a super-admin session', async () => {
+  const requests = [
+    '/api/admin/promotions/upload-signature',
+    '/api/admin/promotions/delete-media',
+    '/api/admin/notifications/upload-signature',
+  ];
+  for (const path of requests) {
+    const response = await app.request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contentType: 'image/jpeg' }),
+    });
+    assert.equal(response.status, 401, `POST ${path}`);
+  }
+});
+
+test('Cloudinary signatures are canonicalized and hashed with the API secret', async () => {
+  const params = { timestamp: 1700000000, public_id: 'abc', asset_folder: 'tager/promotions' };
+  const signature = await createCloudinarySignature(params, 'test-secret');
+  const expected = createHash('sha1')
+    .update('asset_folder=tager/promotions&public_id=abc&timestamp=1700000000test-secret')
+    .digest('hex');
+  assert.equal(signature, expected);
 });

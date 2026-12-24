@@ -3,8 +3,17 @@ import { createDb } from '../lib/db.js';
 import { errorResponse, jsonResponse, ok } from '../lib/response.js';
 import { isUuid } from '../lib/validation.js';
 import { superAdminGuard } from '../middleware/adminAuth.js';
+import { cloudinaryConfigState, createCloudinarySignature } from '../lib/cloudinary.js';
 
 const promotions = new Hono();
+const promotionContentTypes = new Map([
+  ['image/jpeg', 'image'],
+  ['image/png', 'image'],
+  ['image/webp', 'image'],
+  ['video/mp4', 'video'],
+  ['video/webm', 'video'],
+]);
+const MEDIA_PUBLIC_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_TEXT = {
   title: 160,
   subtitle: 240,
@@ -198,6 +207,86 @@ promotions.get('/', ...superAdminGuard, async (c) => {
     [],
   );
   return jsonResponse(ok({ items: rows.map(mapPromotion) }));
+});
+
+// Promotion media is uploaded straight to Cloudinary with a short-lived
+// signature minted here, in the admin backend. The merchant backend never sees
+// an admin session and never signs admin media.
+promotions.post('/upload-signature', ...superAdminGuard, async (c) => {
+  if (cloudinaryConfigState(c.env) !== 'ready') {
+    return errorResponse('Cloudinary storage is not configured.', 503);
+  }
+  const body = await c.req.json().catch(() => null);
+  const contentType = typeof body?.contentType === 'string' ? body.contentType.trim().toLowerCase() : '';
+  const resourceType = promotionContentTypes.get(contentType);
+  if (!resourceType) return errorResponse('Unsupported promotion media type.', 400);
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const publicId = crypto.randomUUID();
+  const assetFolder = 'tager/promotions';
+  const params = { asset_folder: assetFolder, public_id: publicId, timestamp };
+  let signature;
+  try {
+    signature = await createCloudinarySignature(params, c.env.CLOUDINARY_API_SECRET);
+  } catch {
+    return errorResponse('Cloudinary signing is temporarily unavailable.', 503);
+  }
+
+  return jsonResponse(ok({
+    cloudName: c.env.CLOUDINARY_CLOUD_NAME.trim(),
+    apiKey: c.env.CLOUDINARY_API_KEY.trim(),
+    timestamp,
+    signature,
+    assetFolder,
+    publicId,
+    resourceType,
+  }));
+});
+
+promotions.post('/delete-media', ...superAdminGuard, async (c) => {
+  if (cloudinaryConfigState(c.env) !== 'ready') {
+    return errorResponse('Cloudinary storage is not configured.', 503);
+  }
+  const body = await c.req.json().catch(() => null);
+  const publicId = typeof body?.publicId === 'string' ? body.publicId.trim() : '';
+  const mediaType = typeof body?.mediaType === 'string' ? body.mediaType.trim().toLowerCase() : '';
+  if (!MEDIA_PUBLIC_ID_PATTERN.test(publicId) || !['image', 'video'].includes(mediaType)) {
+    return errorResponse('Promotion media reference is invalid.', 400);
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const params = { public_id: publicId, timestamp };
+  let signature;
+  try {
+    signature = await createCloudinarySignature(params, c.env.CLOUDINARY_API_SECRET);
+  } catch {
+    return errorResponse('Cloudinary signing is temporarily unavailable.', 503);
+  }
+
+  const cloudName = c.env.CLOUDINARY_CLOUD_NAME.trim();
+  const form = new URLSearchParams({
+    api_key: c.env.CLOUDINARY_API_KEY.trim(),
+    timestamp: String(timestamp),
+    public_id: publicId,
+    signature,
+  });
+  const fetchImpl = typeof c.env?.FETCH_IMPL === 'function' ? c.env.FETCH_IMPL : globalThis.fetch;
+  let response;
+  try {
+    response = await fetchImpl(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${mediaType}/destroy`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form,
+    });
+  } catch {
+    return errorResponse('Cloudinary media deletion is temporarily unavailable.', 503);
+  }
+
+  const result = await response.json().catch(() => null);
+  if (result?.result === 'ok' || result?.result === 'not found') {
+    return jsonResponse(ok({ deleted: true }));
+  }
+  return errorResponse('Unable to delete promotion media.', 502);
 });
 
 promotions.post('/', ...superAdminGuard, async (c) => {

@@ -9,3 +9,10 @@ ADMIN_JWT_SECRET=REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS
 # Firebase Web API key for server-side ID-token verification via Identity Toolkit.
 FIREBASE_WEB_API_KEY=AIzaSyDnHE-oYAdjNkUckPUX2CSPtA4ZUiDCDLw
 # No admin email allow-list: the first three verified Google sign-ins claim the Neon admin seats.
+
+# Cloudinary account used for promotion banners and notification images. The
+# admin backend mints upload signatures itself; the merchant backend never
+# signs admin media.
+CLOUDINARY_CLOUD_NAME=REPLACE_WITH_CLOUDINARY_CLOUD_NAME
+CLOUDINARY_API_KEY=REPLACE_WITH_CLOUDINARY_API_KEY
+CLOUDINARY_API_SECRET=REPLACE_WITH_CLOUDINARY_API_SECRET
