@@ -9,7 +9,7 @@
 --   DELETE FROM storefront.categories
 --    WHERE name IN ('كتب أطفال', 'روايات وقصص', 'ألعاب تعليمية', 'مستلزمات مكتبية', 'عطور ومستحضرات');
 --
--- Safe to re-run: fixed ids with ON CONFLICT DO NOTHING.
+-- Safe to re-run: fixed ids, and conflicts on any unique column are skipped.
 BEGIN;
 
 INSERT INTO storefront.categories (id, name, sort_order) VALUES
@@ -132,6 +132,6 @@ INSERT INTO storefront.products (
    'https://picsum.photos/seed/demo-saboun-zaatar/800/800',
    '["https://picsum.photos/seed/demo-saboun-zaatar/800/800"]'::jsonb,
    '{"seed":"demo-2026-12"}'::jsonb, TRUE, NOW())
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 COMMIT;

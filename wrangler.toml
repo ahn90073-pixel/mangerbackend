@@ -14,3 +14,10 @@ required = ["DATABASE_URL", "ADMIN_JWT_SECRET", "CLOUDINARY_CLOUD_NAME", "CLOUDI
 # Branch previews receive no production database credentials or signing secret.
 [previews.vars]
 DEFAULT_CURRENCY = "EGP"
+
+# Public storefront cache (products, categories, promotions). The deploy
+# workflow creates the namespace and appends this binding; without it the
+# public routes read Neon directly.
+# [[kv_namespaces]]
+# binding = "STOREFRONT_CACHE"
+# id = "<namespace id>"

@@ -3,8 +3,44 @@ import { createDb } from '../lib/db.js';
 import { errorResponse, jsonResponse, ok } from '../lib/response.js';
 import { superAdminGuard } from '../middleware/adminAuth.js';
 import { isUuid } from '../lib/validation.js';
+import { cloudinaryConfigState, createCloudinarySignature } from '../lib/cloudinary.js';
+import { invalidateStorefrontCache } from '../lib/storefrontCache.js';
 
 const catalog = new Hono();
+const productImageContentTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MEDIA_PUBLIC_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Product images upload straight to Cloudinary with a short-lived signature
+// minted here; the browser then posts the file and gets a secure URL back.
+catalog.post('/upload-signature', ...superAdminGuard, async (c) => {
+  if (cloudinaryConfigState(c.env) !== 'ready') {
+    return errorResponse('Cloudinary storage is not configured.', 503);
+  }
+  const body = await c.req.json().catch(() => null);
+  const contentType = typeof body?.contentType === 'string' ? body.contentType.trim().toLowerCase() : '';
+  if (!productImageContentTypes.has(contentType)) return errorResponse('Unsupported product image type.', 400);
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const publicId = crypto.randomUUID();
+  const assetFolder = 'tager/products';
+  const params = { asset_folder: assetFolder, public_id: publicId, timestamp };
+  let signature;
+  try {
+    signature = await createCloudinarySignature(params, c.env.CLOUDINARY_API_SECRET);
+  } catch {
+    return errorResponse('Cloudinary signing is temporarily unavailable.', 503);
+  }
+
+  return jsonResponse(ok({
+    cloudName: c.env.CLOUDINARY_CLOUD_NAME.trim(),
+    apiKey: c.env.CLOUDINARY_API_KEY.trim(),
+    timestamp,
+    signature,
+    assetFolder,
+    publicId,
+    resourceType: 'image',
+  }));
+});
 
 const MAX_TEXT = { name: 200, description: 4000, brand: 80, sellerName: 120, badge: 40, imageUrl: 2048 };
 
@@ -111,6 +147,7 @@ catalog.post('/products', ...superAdminGuard, async (c) => {
       JSON.stringify(body.images ?? []), body.isPublished ?? false,
     ],
   );
+  await invalidateStorefrontCache(c.env, { productId: row.id });
   return jsonResponse(ok(row, 'تم إنشاء المنتج.'), 201);
 });
 
@@ -151,6 +188,7 @@ catalog.patch('/products/:id', ...superAdminGuard, async (c) => {
     params,
   );
   if (!row) return errorResponse('المنتج غير موجود.', 404);
+  await invalidateStorefrontCache(c.env, { productId: row.id });
   return jsonResponse(ok(row, 'تم تحديث المنتج.'));
 });
 
@@ -161,6 +199,7 @@ catalog.delete('/products/:id', ...superAdminGuard, async (c) => {
   const db = createDb(c.env);
   const [deleted] = await db.query('DELETE FROM storefront.products WHERE id = $1::uuid RETURNING id', [id]);
   if (!deleted) return errorResponse('المنتج غير موجود.', 404);
+  await invalidateStorefrontCache(c.env, { productId: deleted.id });
   return jsonResponse(ok({ id: deleted.id }, 'تم حذف المنتج.'));
 });
 
@@ -195,6 +234,7 @@ catalog.post('/categories', ...superAdminGuard, async (c) => {
        RETURNING id, name, sort_order AS "sortOrder", is_active AS "isActive"`,
       [body.name.trim(), body.sortOrder ?? 0],
     );
+    await invalidateStorefrontCache(c.env);
     return jsonResponse(ok(row, 'تم إنشاء التصنيف.'), 201);
   } catch (error) {
     if (error?.code === '23505') return errorResponse('هذا التصنيف موجود بالفعل.', 409);
@@ -232,6 +272,7 @@ catalog.patch('/categories/:id', ...superAdminGuard, async (c) => {
     params,
   );
   if (!row) return errorResponse('التصنيف غير موجود.', 404);
+  await invalidateStorefrontCache(c.env);
   return jsonResponse(ok(row, 'تم تحديث التصنيف.'));
 });
 
@@ -242,6 +283,7 @@ catalog.delete('/categories/:id', ...superAdminGuard, async (c) => {
   const db = createDb(c.env);
   const [deleted] = await db.query('DELETE FROM storefront.categories WHERE id = $1::uuid RETURNING id', [id]);
   if (!deleted) return errorResponse('التصنيف غير موجود.', 404);
+  await invalidateStorefrontCache(c.env);
   return jsonResponse(ok({ id: deleted.id }, 'تم حذف التصنيف.'));
 });
 

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createDb } from '../lib/db.js';
 import { errorResponse, jsonResponse, ok } from '../lib/response.js';
 import { normalizeGovernorate } from '../lib/governorates.js';
+import { CACHE_KEYS, readCache, writeCache } from '../lib/storefrontCache.js';
 
 const storefront = new Hono();
 
@@ -54,6 +55,9 @@ const productColumns = `
 
 // GET /api/storefront/products — public catalogue.
 storefront.get('/products', async (c) => {
+  const cacheKey = `${CACHE_KEYS.products}:${new URL(c.req.url).search || 'default'}`;
+  const cached = await readCache(c.env, cacheKey);
+  if (cached) return jsonResponse(ok(cached));
   const { page, limit, offset } = parsePagination(c.req.query());
   const search = parseText(c.req.query('search'));
   const category = parseText(c.req.query('category'));
@@ -75,16 +79,20 @@ storefront.get('/products', async (c) => {
     [searchPattern, category || null, limit, offset],
   );
   const total = Number(rows[0]?._total || 0);
-  return jsonResponse(ok({
+  const payload = {
     items: rows.map(mapProductRow),
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-  }));
+  };
+  await writeCache(c.env, cacheKey, payload);
+  return jsonResponse(ok(payload));
 });
 
 // GET /api/storefront/products/:id
 storefront.get('/products/:id', async (c) => {
   const id = c.req.param('id');
   if (!uuidPattern.test(id)) return errorResponse('معرّف المنتج غير صالح.', 400);
+  const cachedProduct = await readCache(c.env, CACHE_KEYS.product(id));
+  if (cachedProduct) return jsonResponse(ok(cachedProduct));
   const db = createDb(c.env);
   const [row] = await db.query(
     `SELECT ${productColumns}
@@ -94,11 +102,15 @@ storefront.get('/products/:id', async (c) => {
     [id],
   );
   if (!row) return errorResponse('المنتج غير موجود.', 404);
-  return jsonResponse(ok(mapProductRow(row)));
+  const product = mapProductRow(row);
+  await writeCache(c.env, CACHE_KEYS.product(id), product);
+  return jsonResponse(ok(product));
 });
 
 // GET /api/storefront/categories
 storefront.get('/categories', async (c) => {
+  const cachedCategories = await readCache(c.env, CACHE_KEYS.categories);
+  if (cachedCategories) return jsonResponse(ok(cachedCategories));
   const db = createDb(c.env);
   const rows = await db.query(
     `SELECT cat.id, cat.name, count(p.id)::int AS product_count
@@ -109,11 +121,15 @@ storefront.get('/categories', async (c) => {
      ORDER BY cat.sort_order ASC, cat.name ASC`,
     [],
   );
-  return jsonResponse(ok(rows.map((row) => ({ id: row.id, name: row.name, productCount: Number(row.product_count || 0) }))));
+  const categories = rows.map((row) => ({ id: row.id, name: row.name, productCount: Number(row.product_count || 0) }));
+  await writeCache(c.env, CACHE_KEYS.categories, categories);
+  return jsonResponse(ok(categories));
 });
 
 // GET /api/storefront/promotions
 storefront.get('/promotions', async (c) => {
+  const cachedPromotions = await readCache(c.env, CACHE_KEYS.promotions);
+  if (cachedPromotions) return jsonResponse(cachedPromotions);
   const db = createDb(c.env);
   const rows = await db.query(
     `SELECT id, title, subtitle, description, cta_label, target_url, media_url, media_key, media_type,
@@ -125,7 +141,7 @@ storefront.get('/promotions', async (c) => {
      ORDER BY sort_order ASC, created_at ASC`,
     [],
   );
-  return jsonResponse({
+  const promotions = {
     items: rows.map((row) => ({
       id: row.id,
       title: row.title,
@@ -144,7 +160,9 @@ storefront.get('/promotions', async (c) => {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     })),
-  });
+  };
+  await writeCache(c.env, CACHE_KEYS.promotions, promotions);
+  return jsonResponse(promotions);
 });
 
 export function validateCheckoutPayload(body) {

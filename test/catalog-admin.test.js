@@ -43,3 +43,44 @@ test('admin catalogue routes require a super-admin session', async () => {
     assert.equal(response.status, 401, `${method} ${path} must require an admin session`);
   }
 });
+
+test('product image signing requires a super-admin session', async () => {
+  const response = await app.request('/api/admin/catalog/upload-signature', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contentType: 'image/jpeg' }),
+  });
+  assert.equal(response.status, 401);
+});
+
+test('storefront cache keys are namespaced and invalidation drops them all', async () => {
+  const { CACHE_KEYS, invalidateStorefrontCache, readCache, writeCache } = await import('../src/lib/storefrontCache.js');
+  const deleted = [];
+  const stored = new Map();
+  const env = {
+    STOREFRONT_CACHE: {
+      get: async (key) => (stored.has(key) ? stored.get(key) : null),
+      put: async (key, value) => stored.set(key, JSON.parse(value)),
+      delete: async (key) => { deleted.push(key); stored.delete(key); },
+    },
+  };
+
+  await writeCache(env, CACHE_KEYS.products, { items: [] });
+  assert.deepEqual(await readCache(env, CACHE_KEYS.products), { items: [] });
+
+  await invalidateStorefrontCache(env, { productId: '4c606bbc-2f91-4c84-9c2e-1189c25163b0' });
+  assert.deepEqual(deleted.sort(), [
+    'storefront:v1:categories',
+    'storefront:v1:product:4c606bbc-2f91-4c84-9c2e-1189c25163b0',
+    'storefront:v1:products',
+    'storefront:v1:promotions',
+  ]);
+  assert.equal(await readCache(env, CACHE_KEYS.products), null);
+});
+
+test('without a KV binding the cache is skipped and reads still work', async () => {
+  const { readCache, writeCache, invalidateStorefrontCache } = await import('../src/lib/storefrontCache.js');
+  assert.equal(await readCache({}, 'k'), null);
+  await writeCache({}, 'k', { a: 1 });
+  await invalidateStorefrontCache({}, { productId: 'x' });
+});
